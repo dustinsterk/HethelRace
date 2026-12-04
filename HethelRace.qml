@@ -125,18 +125,10 @@ Item {
     property int  gearpos:   demoOn ? demoGear : (d ? d.geardata : 0)
     property real watertemp: d ? d.watertempdata    : 0      // °C
     property real fuel:      d ? d.fueldata         : 0      // 0..100 %
-    // ODO / trip, raw from the unit in TENTHS OF A KILOMETER. They are read by
-    // polling (readDistances, every 0.5 s from the input poll), not a binding: on
-    // the unit they can change without a change signal, which would leave a
-    // binding showing an old value (same approach as RaceX).
-    property real odoRaw: 0
-    property real tripRaw: 0
-    function readDistances() {
-        if (!root.d) return;
-        var o = Number(root.d.odometer0data);    if (!isNaN(o) && o !== odoRaw)  odoRaw = o;
-        var t = Number(root.d.tripmileage0data); if (!isNaN(t) && t !== tripRaw) tripRaw = t;
-    }
-    property int distPoll: 0
+    // ODO / trip, raw from the unit in TENTHS OF A KILOMETER (plain bindings, as in
+    // GTDash: confirmed to update on the unit without polling).
+    property real odoRaw:  d ? d.odometer0data    : 0
+    property real tripRaw: d ? d.tripmileage0data : 0
     property int  inputs:    d ? d.inputsdata       : 0
     // ECU ASCII status text over CAN (e.g. "TPMS Fault", "Slip %"). Host may send
     // it as a string or a NUL-terminated byte array; decode both. The raw read is
@@ -2166,7 +2158,7 @@ Item {
         oilPressShown = oilpress;   // start oil pressure at live (boot self-test owns the boot sweep)
         bootSweep.start();    // power-on self-test sweep
         introAnim.start();    // gauges slide / fade in alongside it
-        gearLast = gearLabel; maxPrev = maxTarget; shiftGear = gearpos; readDistances();
+        gearLast = gearLabel; maxPrev = maxTarget; shiftGear = gearpos;
     }
 
     // ---- D-pad (inputsdata bits via root.inputs; udp_packetdata fallback) --
@@ -2499,7 +2491,7 @@ Item {
     // evalEdges() is edge-triggered (via pUp/pDown/...), so this is harmless.
     Timer {
         interval: 30; running: true; repeat: true
-        onTriggered: { root.evalEdges(); if (++root.distPoll % 16 === 0) root.readDistances(); }   // ODO / trip about twice a second
+        onTriggered: root.evalEdges()
     }
 
     // ---- settings focus (as in AgeSolo): a pulsing outline around the part of the
