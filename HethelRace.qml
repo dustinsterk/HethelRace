@@ -125,8 +125,8 @@ Item {
     property int  gearpos:   demoOn ? demoGear : (d ? d.geardata : 0)
     property real watertemp: d ? d.watertempdata    : 0      // °C
     property real fuel:      d ? d.fueldata         : 0      // 0..100 %
-    property real odometer:  d ? (d.odometer0data    / 10) : 0   // tenths of km
-    property int  tripmeter: d ? (d.tripmileage0data / 10) : 0   // tenths of km
+    property real odometer:  d ? (d.odometer0data    / 10) : 0   // raw is tenths of km -> km
+    property real tripmeter: d ? (d.tripmileage0data / 10) : 0   // raw is tenths of km -> km
     property int  inputs:    d ? d.inputsdata       : 0
     // ECU ASCII status text over CAN (e.g. "TPMS Fault", "Slip %"). Host may send
     // it as a string or a NUL-terminated byte array; decode both. The raw read is
@@ -286,6 +286,9 @@ Item {
     // --- RIGHT WING: what the slot right of the gear shows ---
     //     0 = 0-100 km/h (0-60 mph) timer, 1 = fuel %, 2 = max speed, 3 = max rpm,
     //     4 = session timer, 5 = peak g, 6 = logo image (assets/wing_logo.png), 7 = off
+    // GEAR/SPEED SWAP: true puts the big-slot readout (speed, or RPM with RPM/SPEED
+    // SWAP) inside the shield and the gear in the big slot underneath it.
+    property bool gearSpeedSwap: false
     property int  rightWing: 0
     // LOGO TINT: recolor the logo image so single-color artwork stays visible on
     // either theme. 0 = OFF (image as supplied), 1 = THEME (text color: white on
@@ -399,7 +402,8 @@ Item {
 
     // --- units ---
     property int  speedunits: 0        // 0 = km/h, 1 = mph
-    property int  distunits:  0        // 0 = km,   1 = miles (odometer + trip)
+    property int  distunits:  2        // odometer + trip: 0 = km, 1 = miles, 2 = AUTO (follow SPEED UNIT)
+    readonly property int distEff: distunits === 2 ? (speedunits === 1 ? 1 : 0) : distunits
     property int  tempunits:  0        // coolant 0 = °C, 1 = °F
 
     // --- bar-gauge ranges ---
@@ -717,8 +721,8 @@ Item {
     }
 
     // odo/trip distance conversion (km native -> selected unit)
-    readonly property real distFactor: (distunits === 0) ? 1.0 : 0.621371
-    readonly property string distUnit: (distunits === 0) ? " km" : " mi"
+    readonly property real distFactor: (distEff === 0) ? 1.0 : 0.621371
+    readonly property string distUnit: (distEff === 0) ? " km" : " mi"
 
 
     // =======================================================================
@@ -1385,24 +1389,24 @@ Item {
             visible: opacity > 0.01
         }
         Item {
-            x: 334; y: 138; width: 132; height: 124
+            x: root.gearSpeedSwap ? 320 : 334; y: root.gearSpeedSwap ? 262 : 138; width: root.gearSpeedSwap ? 160 : 132; height: root.gearSpeedSwap ? 62 : 124   // big slot under the shield when GEAR/SPEED SWAP is on
             opacity: root.intro
             clip: root.gearRoll < 1          // only while a roll is in flight (the pop must not be clipped)
             Text {   // outgoing digit
                 visible: root.gearRoll < 1
                 text: root.gearOld
                 color: root.fg; opacity: 1 - root.gearRoll
-                font.family: root.dispFont; font.bold: root.dispBold; font.pixelSize: root.dispOn ? 134 : 104
+                font.family: root.dispFont; font.bold: root.dispBold; font.pixelSize: root.gearSpeedSwap ? (root.dispOn ? 70 : 56) : (root.dispOn ? 134 : 104)
                 anchors.centerIn: parent
-                anchors.verticalCenterOffset: -1 - root.gearDir * root.gearRoll * 96
+                anchors.verticalCenterOffset: -1 - root.gearDir * root.gearRoll * (root.gearSpeedSwap ? 50 : 96)
             }
             Text {   // current digit
                 text: root.gearLabel
                 color: root.overrev ? (root.light ? "#a01010" : "#ffe9e9") : (root.raceAmt > 0.5 ? root.accentInk : root.fg)
                 opacity: 0.25 + 0.75 * root.gearRoll
-                font.family: root.dispFont; font.bold: root.dispBold; font.pixelSize: root.dispOn ? 134 : 104
+                font.family: root.dispFont; font.bold: root.dispBold; font.pixelSize: root.gearSpeedSwap ? (root.dispOn ? 70 : 56) : (root.dispOn ? 134 : 104)
                 anchors.centerIn: parent
-                anchors.verticalCenterOffset: -1 + root.gearDir * (1 - root.gearRoll) * 96
+                anchors.verticalCenterOffset: -1 + root.gearDir * (1 - root.gearRoll) * (root.gearSpeedSwap ? 50 : 96)
                 scale: root.gearScale * (1 + 0.10 * root.raceAmt)
             }
         }
@@ -1416,10 +1420,10 @@ Item {
                                  : (isRpm ? String(Math.round(root.rpmShown / 10) * 10) : String(root.speedShown))
             color: root.engineOff ? root.bgS(0.325, 63)
                  : ((isRpm && root.overrev) ? (root.blinkOn ? "#ff4040" : "#ff8a8a") : root.fg)
-            font.family: root.dispFont; font.bold: root.dispBold; font.pixelSize: root.dispOn ? 74 : 58
+            font.family: root.dispFont; font.bold: root.dispBold; font.pixelSize: root.gearSpeedSwap ? (isRpm ? (root.dispOn ? 54 : 40) : (root.dispOn ? 68 : 52)) : (root.dispOn ? 74 : 58)
             style: root.sunset ? Text.Outline : Text.Normal; styleColor: root.outlineCol     // keeps it readable over the sun
             anchors.horizontalCenter: parent.horizontalCenter
-            y: root.dispOn ? 252 : 260; opacity: root.intro
+            y: root.gearSpeedSwap ? (195 - height / 2) : (root.dispOn ? 252 : 260); opacity: root.intro   // inside the shield when swapped
         }
         Text {
             readonly property bool launchMsg: root.launchFlash > 0.05 || root.launchArmed
@@ -1428,7 +1432,17 @@ Item {
                 : (bigNum.isRpm ? "RPM" : (root.speedunits === 0 ? "KM/H" : "MPH"))
             color: launchMsg ? ((root.launchFlash > 0.05 || root.launchReady) ? root.greenInk : root.fg)
                              : (root.engineOff ? root.bgS(0.325, 63) : (root.sunset ? "#fff4c2" : root.accentInk))
-            font.family: root.dispFont; font.bold: root.dispBold; font.pixelSize: (launchMsg ? 17 : 14) + (root.dispOn ? 2 : 0)
+            font.family: root.dispFont; font.bold: root.dispBold; font.pixelSize: root.gearSpeedSwap ? ((launchMsg ? 12 : 11) + (root.dispOn ? 2 : 0)) : ((launchMsg ? 17 : 14) + (root.dispOn ? 2 : 0))
+            style: root.sunset ? Text.Outline : Text.Normal; styleColor: root.outlineCol
+            font.letterSpacing: root.gearSpeedSwap ? 1 : 3
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: root.gearSpeedSwap ? 239 : (root.dispOn ? 327 : 325); opacity: root.intro
+        }
+        Text {   // GEAR/SPEED SWAP: label under the gear, which now sits in the big slot
+            visible: root.gearSpeedSwap
+            text: "GEAR"
+            color: root.engineOff ? root.bgS(0.325, 63) : (root.sunset ? "#fff4c2" : root.accentInk)
+            font.family: root.dispFont; font.bold: root.dispBold; font.pixelSize: 14 + (root.dispOn ? 2 : 0)
             style: root.sunset ? Text.Outline : Text.Normal; styleColor: root.outlineCol
             font.letterSpacing: 3
             anchors.horizontalCenter: parent.horizontalCenter
@@ -1743,12 +1757,12 @@ Item {
         // ===== odo / trip: lower-right normally; when the mode buttons are
         //       hidden, move up into the freed button space (right-aligned) =====
         Text {
-            text: "ODO " + Math.round(root.odometer * root.distFactor) + root.distUnit
+            text: "ODO " + Math.floor(root.odometer * root.distFactor + 0.0001) + root.distUnit     // whole units completed, like a real odometer (never rounded up)
             color: root.fg2; font.family: root.menuFont; font.bold: true; font.pixelSize: 13
             x: 782 - width; y: (root.showModeButtons ? 457 : 424) - height / 2 - 1
         }
         Text {
-            text: "TRIP " + Math.round(root.tripmeter * root.distFactor) + root.distUnit
+            text: "TRIP " + Math.floor(root.tripmeter * root.distFactor + 0.0001) + root.distUnit
             color: root.fg2; font.family: root.menuFont; font.bold: true; font.pixelSize: 13
             x: 782 - width; y: (root.showModeButtons ? 471 : 438) - height / 2 - 1
         }
@@ -2031,7 +2045,7 @@ Item {
         "shiftG1", "shiftG2", "shiftG3", "shiftG4", "shiftG5", "shiftG6",
         "barColors", "greenFrom", "yellowFrom", "redFrom",
         "theme", "neonFont", "menuGrid", "red", "green", "blue", "bgRed", "bgGreen", "bgBlue", "nightlight", "vShift",
-        "speedunits", "distunits", "placementSwap", "rightWing", "wingLogoName", "logoTint",
+        "speedunits", "distunits", "placementSwap", "gearSpeedSwap", "rightWing", "wingLogoName", "logoTint",
         "hideTachNums", "hideShiftLights", "showModeButtons",
         "coolantHigh", "coolantLow", "tempunits", "fuelHigh", "fuelLow", "fuelDamp",
         "oilTempHigh", "oilTempLow", "oilTempUnits", "oilPressHigh", "oilPressLow", "oilPressUnits",
@@ -2078,7 +2092,7 @@ Item {
         else { var n = Number(v); if (!isNaN(n)) root[k] = n; }
     }
     function sanitizeCfg() {       // keep hand-edited values inside what the dash can show
-        root.fuelDamp = clamp(root.fuelDamp, 0, 20);
+        root.fuelDamp = clamp(root.fuelDamp, 0, 20); root.distunits = clamp(root.distunits, 0, 2);
         root.theme = clamp(root.theme, 0, 3); root.rightWing = clamp(root.rightWing, 0, 7);
         root.logoTint = clamp(root.logoTint, 0, 2); root.barColors = clamp(root.barColors, 0, 2);
         root.bgRed = clamp(root.bgRed, 0, 255); root.bgGreen = clamp(root.bgGreen, 0, 255); root.bgBlue = clamp(root.bgBlue, 0, 255);
@@ -2178,7 +2192,8 @@ Item {
             { k: "mgrid",  label: "Menu grid" } ] },
         { name: "Layout", rows: [
             { k: "speed",  label: "Speed unit" },     { k: "dist",   label: "Dist unit" },
-            { k: "swap",   label: "Rpm/speed swap" }, { k: "rwing",  label: "Right wing" },
+            { k: "swap",   label: "Rpm/speed swap" },
+            { k: "gswap",  label: "Gear/speed swap" }, { k: "rwing",  label: "Right wing" },
             { k: "lfile",  label: "Logo file" },
             { k: "ltint",  label: "Logo tint" },      { k: "htn",    label: "Hide tach nums" },
             { k: "hsl",    label: "Hide shift lights" }, { k: "mbtn", label: "Mode buttons" } ] },
@@ -2241,7 +2256,7 @@ Item {
         fxShutdown: "When the engine stops, the gauges slide out and back in."
     })
     // toggles + exit aren't hold-to-ramp; everything else is.
-    readonly property var noRamp: ["lfile", "mgrid", "nfont", "ltint", "theme", "bcol", "rwing", "speed", "dist", "cun", "otun", "opun", "asrc", "swap", "pkon", "pkpos", "pkrpm", "pkspd", "pkafr", "pkotm", "pkopr", "pkcol", "pkrst", "htn", "hsl", "mbtn", "exit"]
+    readonly property var noRamp: ["gswap", "lfile", "mgrid", "nfont", "ltint", "theme", "bcol", "rwing", "speed", "dist", "cun", "otun", "opun", "asrc", "swap", "pkon", "pkpos", "pkrpm", "pkspd", "pkafr", "pkotm", "pkopr", "pkcol", "pkrst", "htn", "hsl", "mbtn", "exit"]
     function isRampable(k) { return noRamp.indexOf(k) === -1 && !isFx(k); }
     function helpText(k) {
         if (isFx(k)) return fxHelp[k];
@@ -2251,6 +2266,7 @@ Item {
         case "theme": return "DARK: light text on a dark background. LIGHT: dark text on near-white. SUNSET: neon dusk with palms. CITY MAP: night street map with card panels. Both use star shift lights, a red/blue shift strobe and fixed colors.";
         case "mgrid": return "Moving tile grid behind this settings screen. OFF = plain background (lighter on the graphics chip).";
         case "nfont": return "Use the Pricedown display font for the gear, numbers and labels in the SUNSET / CITY MAP themes. OFF = the standard font.";
+        case "gswap": return "Swap the gear and the big readout: the speed (or RPM) goes large inside the shield and the gear moves underneath it.";
         case "lfile": return "Which image LOGO shows. DEFAULT = assets/wing_logo.png. Any PNG named wing_logo_NAME.png in the assets folder is listed here as NAME."
                              + (logoLister.status === Loader.Error ? " (This unit cannot list files, so only DEFAULT is offered.)" : "");
         case "ltint": return "Recolor the logo: OFF = as supplied, THEME = text color (white on DARK, black on LIGHT), ACCENT = accent color. For single-color logos.";
@@ -2264,8 +2280,8 @@ Item {
         case "yfrom": return "The bar turns yellow from this rpm. Set it equal to RED FROM to leave yellow out.";
         case "rfrom": return "The bar turns red from this rpm to the end of the scale.";
         case "red": case "green": case "blue": return "Accent color (0-255). Default 255/224/0 = Lotus yellow. Not used by the SUNSET / CITY MAP themes.";
-        case "speed": return "Units for speed, odometer and trip.";
-        case "dist": return "Distance units for ODO / TRIP.";
+        case "speed": return "Units for the speed readout. The odometer and trip follow it while Dist unit is AUTO.";
+        case "dist": return "Units for ODO / TRIP: KM, MI, or AUTO to follow Speed unit.";
         case "chi": return "Coolant warns above this temperature.";
         case "clo": return "Coolant shown cold below this temperature.";
         case "cun": return "Coolant temperature units.";
@@ -2316,6 +2332,7 @@ Item {
         case "theme":  root.theme        = ((root.theme + dir) % 4 + 4) % 4; break;
         case "nfont":  root.neonFont     = !root.neonFont; break;
         case "mgrid":  root.menuGrid     = !root.menuGrid; break;
+        case "gswap":  root.gearSpeedSwap = !root.gearSpeedSwap; break;
         case "lfile":  { var ll = [""].concat(root.wingLogos), li = ll.indexOf(root.wingLogoName);
                          root.wingLogoName = ll[((li < 0 ? 0 : li) + dir + ll.length) % ll.length]; } break;
         case "ltint":  root.logoTint     = ((root.logoTint + dir) % 3 + 3) % 3; break;
@@ -2334,7 +2351,7 @@ Item {
         case "green":  root.green        = clamp(root.green      + dir * 5,    0,    255);   break;
         case "blue":   root.blue         = clamp(root.blue       + dir * 5,    0,    255);   break;
         case "speed":  root.speedunits   = (root.speedunits === 0) ? 1 : 0;   break;
-        case "dist":   root.distunits    = (root.distunits  === 0) ? 1 : 0;   break;
+        case "dist":   root.distunits    = ((root.distunits + dir) % 3 + 3) % 3;   break;
         case "chi":    root.coolantHigh  = clamp(root.coolantHigh + dir * (root.tempunits === 1 ? 5/9 : 1), 60, 150);  break;
         case "clo":    root.coolantLow   = clamp(root.coolantLow  + dir * (root.tempunits === 1 ? 5/9 : 1), 0,  140);  break;
         case "cun":    root.tempunits    = ((root.tempunits + dir) % 3 + 3) % 3;    break;
@@ -2380,6 +2397,7 @@ Item {
         case "theme":  return root.theme === 1 ? "LIGHT" : (root.theme === 2 ? "SUNSET" : (root.theme === 3 ? "CITY MAP" : "DARK"));
         case "nfont":  return root.neonFont ? "ON" : "OFF";
         case "mgrid":  return root.menuGrid ? "ON" : "OFF";
+        case "gswap":  return root.gearSpeedSwap ? "TRUE" : "FALSE";
         case "lfile":  return root.wingLogoName === "" ? "DEFAULT"
                             : (root.wingLogoName.length > 14 ? root.wingLogoName.substring(0, 13) + "\u2026" : root.wingLogoName);
         case "ltint":  return root.logoTint === 1 ? "THEME" : root.logoTint === 2 ? "ACCENT" : "OFF";
@@ -2398,7 +2416,7 @@ Item {
         case "green":  return String(root.green);
         case "blue":   return String(root.blue);
         case "speed":  return root.speedunits === 0 ? "KM/H" : "MPH";
-        case "dist":   return root.distunits  === 0 ? "KM" : "MI";
+        case "dist":   return root.distunits === 0 ? "KM" : (root.distunits === 1 ? "MI" : (root.distEff === 1 ? "AUTO (MI)" : "AUTO (KM)"));
         case "chi":    return (root.tempunits === 1 ? Math.round(root.coolantHigh * 9/5 + 32) : Math.round(root.coolantHigh)) + "\u00B0";
         case "clo":    return (root.tempunits === 1 ? Math.round(root.coolantLow  * 9/5 + 32) : Math.round(root.coolantLow))  + "\u00B0";
         case "cun":    return root.tempunits === 0 ? "\u00B0C" : root.tempunits === 1 ? "\u00B0F" : "OFF";
@@ -2486,9 +2504,10 @@ Item {
         case "hsl": case "fxSeq":                 return [222, 2, 356, 44];
         case "sg1": case "sg2": case "sg3": case "sg4": case "sg5": case "sg6": return bar;
         // (no outline for fxEdge: it would sit on top of the edge bars the demo is showing)
-        case "fxRoll":                            return [328, 132, 144, 136];
+        case "fxRoll":                            return gearSpeedSwap ? [312, 256, 176, 74] : [328, 132, 144, 136];
+        case "gswap":                             return [296, 132, 208, 216];      // the shield and the slot under it
         // the speed readout: big under the gear, or on the left wing when RPM/SPEED SWAP is on
-        case "speed":                             return placementSwap ? [190, 160, 144, 72] : [296, 258, 208, 90];
+        case "speed":                             return placementSwap ? [190, 160, 144, 72] : (gearSpeedSwap ? [328, 132, 144, 136] : [296, 258, 208, 90]);
         case "swap":                              return [190, 134, 316, 216];      // both readouts it swaps
         case "dist":                              return showModeButtons ? [636, 446, 156, 32] : [636, 412, 156, 34];
         case "rwing": case "lfile": case "ltint": case "fxBest": return rw;
