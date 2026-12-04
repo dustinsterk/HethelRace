@@ -125,8 +125,18 @@ Item {
     property int  gearpos:   demoOn ? demoGear : (d ? d.geardata : 0)
     property real watertemp: d ? d.watertempdata    : 0      // °C
     property real fuel:      d ? d.fueldata         : 0      // 0..100 %
-    property real odometer:  d ? (d.odometer0data    / 10) : 0   // raw is tenths of km -> km
-    property real tripmeter: d ? (d.tripmileage0data / 10) : 0   // raw is tenths of km -> km
+    // ODO / trip, raw from the unit in TENTHS OF A KILOMETER. They are read by
+    // polling (readDistances, every 0.5 s from the input poll), not a binding: on
+    // the unit they can change without a change signal, which would leave a
+    // binding showing an old value (same approach as RaceX).
+    property real odoRaw: 0
+    property real tripRaw: 0
+    function readDistances() {
+        if (!root.d) return;
+        var o = Number(root.d.odometer0data);    if (!isNaN(o) && o !== odoRaw)  odoRaw = o;
+        var t = Number(root.d.tripmileage0data); if (!isNaN(t) && t !== tripRaw) tripRaw = t;
+    }
+    property int distPoll: 0
     property int  inputs:    d ? d.inputsdata       : 0
     // ECU ASCII status text over CAN (e.g. "TPMS Fault", "Slip %"). Host may send
     // it as a string or a NUL-terminated byte array; decode both. The raw read is
@@ -721,6 +731,8 @@ Item {
     }
 
     // odo/trip distance conversion (km native -> selected unit)
+    // Miles use the exact factor 0.621371. RaceX and other dashes on the unit use
+    // 0.62, so they read 0.22 % lower in miles (about 11 miles at 5,000).
     readonly property real distFactor: (distEff === 0) ? 1.0 : 0.621371
     readonly property string distUnit: (distEff === 0) ? " km" : " mi"
 
@@ -1757,12 +1769,12 @@ Item {
         // ===== odo / trip: lower-right normally; when the mode buttons are
         //       hidden, move up into the freed button space (right-aligned) =====
         Text {
-            text: "ODO " + Math.floor(root.odometer * root.distFactor + 0.0001) + root.distUnit     // whole units completed, like a real odometer (never rounded up)
+            text: "ODO " + Math.floor(Math.floor(root.odoRaw * root.distFactor + 0.0001) / 10) + root.distUnit     // whole units completed (never rounded up)
             color: root.fg2; font.family: root.menuFont; font.bold: true; font.pixelSize: 13
             x: 782 - width; y: (root.showModeButtons ? 457 : 424) - height / 2 - 1
         }
         Text {
-            text: "TRIP " + Math.floor(root.tripmeter * root.distFactor + 0.0001) + root.distUnit
+            text: "TRIP " + (Math.floor(root.tripRaw * root.distFactor + 0.0001) / 10).toFixed(1) + root.distUnit            // tenths, as RaceX
             color: root.fg2; font.family: root.menuFont; font.bold: true; font.pixelSize: 13
             x: 782 - width; y: (root.showModeButtons ? 471 : 438) - height / 2 - 1
         }
@@ -2154,7 +2166,7 @@ Item {
         oilPressShown = oilpress;   // start oil pressure at live (boot self-test owns the boot sweep)
         bootSweep.start();    // power-on self-test sweep
         introAnim.start();    // gauges slide / fade in alongside it
-        gearLast = gearLabel; maxPrev = maxTarget; shiftGear = gearpos;
+        gearLast = gearLabel; maxPrev = maxTarget; shiftGear = gearpos; readDistances();
     }
 
     // ---- D-pad (inputsdata bits via root.inputs; udp_packetdata fallback) --
@@ -2487,7 +2499,7 @@ Item {
     // evalEdges() is edge-triggered (via pUp/pDown/...), so this is harmless.
     Timer {
         interval: 30; running: true; repeat: true
-        onTriggered: root.evalEdges()
+        onTriggered: { root.evalEdges(); if (++root.distPoll % 16 === 0) root.readDistances(); }   // ODO / trip about twice a second
     }
 
     // ---- settings focus (as in AgeSolo): a pulsing outline around the part of the
