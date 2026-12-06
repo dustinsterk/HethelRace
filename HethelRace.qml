@@ -127,8 +127,11 @@ Item {
     property real fuel:      d ? d.fueldata         : 0      // 0..100 %
     // ODO / trip, raw from the unit in TENTHS OF A KILOMETER (plain bindings, as in
     // GTDash: confirmed to update on the unit without polling).
-    property real odoRaw:  d ? d.odometer0data    : 0
-    property real tripRaw: d ? d.tripmileage0data : 0
+    // Number(): the unit does not hand these over as plain numbers, and assigning the
+    // raw value straight to a `real` property fails (the reading then stays 0).
+    function distNum(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
+    property real odoRaw:  d ? distNum(d.odometer0data)    : 0
+    property real tripRaw: d ? distNum(d.tripmileage0data) : 0
     property int  inputs:    d ? d.inputsdata       : 0
     // ECU ASCII status text over CAN (e.g. "TPMS Fault", "Slip %"). Host may send
     // it as a string or a NUL-terminated byte array; decode both. The raw read is
