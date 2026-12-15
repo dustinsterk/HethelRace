@@ -332,13 +332,16 @@ Item {
     readonly property bool tpmsApi:  typeof tpms !== "undefined" && tpms !== null
     readonly property bool tpmsLive: tpmsApi && tpms.source !== "off"
     readonly property bool tpmsWarn: tpmsLive && tpms.warning === true
-    readonly property var  tireKeys: ["tpm", "tpu", "ttu", "tcm", "tclo", "tchi"]
+    readonly property var  tireKeys: ["tpm", "tps", "tpu", "ttu", "tcm", "tclo", "tchi"]
     // in settings, with no TPMS data to show, the tire rows preview sample values
     readonly property bool tireSample: menuOpen && tpmsMode !== 0 && !tpmsLive && tireKeys.indexOf(menu.focusKey) !== -1
     readonly property var  tireSampleP: [207, 210, 221, 218]      // kPa
     readonly property var  tireSampleT: [tireTempCold - 6, (tireTempCold + tireTempHot) / 2, tireTempHot + 6, (tireTempCold + tireTempHot) / 2 + 8]   // °C: one cold, one hot, two in range
     // the tire view takes over the right wing slot while it has something to show
     readonly property bool tiresShown: tireSample || (tpmsLive && (tpmsMode === 1 || (tpmsMode === 2 && tpmsWarn)))
+    property int tireSide: 1           // TIRE POSITION: 0 RIGHT WING, 1 LEFT WING (default)
+    readonly property bool tiresLeft:  tiresShown && tireSide === 1
+    readonly property bool tiresRight: tiresShown && tireSide === 0
     readonly property bool tireBar: tirePressUnits === 1 || (tirePressUnits === 2 && tpmsApi && tpms.units === "bar")
     function tireNum(v, def) { var n = Number(v); return isNaN(n) ? def : n; }
     function tirePressText(kpa) { return kpa < 0 ? "--" : (tireBar ? (kpa / 100).toFixed(2) : (kpa * 0.1450377).toFixed(1)); }
@@ -1488,12 +1491,14 @@ Item {
 
         // ===== left wing: the secondary live readout (RPM by default) =====
         Text {
+            visible: !root.tiresLeft
             text: bigNum.isRpm ? (root.speedunits === 0 ? "KM/H" : "MPH") : "RPM"
             color: root.engineOff ? root.bgS(0.325, 63) : ((!bigNum.isRpm && root.overrev) ? "#ff5555" : root.accentInk)
             font.family: root.dispFont; font.bold: root.dispBold; font.pixelSize: root.dispOn ? 16 : 12; font.letterSpacing: 2
             x: 248 - width / 2; y: 168; opacity: root.intro
         }
         Text {
+            visible: !root.tiresLeft
             text: root.engineOff ? (bigNum.isRpm ? "–––" : "––––")
                                  : (bigNum.isRpm ? String(root.speedShown) : String(Math.round(root.rpmShown / 10) * 10))
             color: root.engineOff ? root.bgS(0.325, 63)
@@ -1503,7 +1508,7 @@ Item {
         }
         // ===== right wing: selectable slot (RIGHT WING setting) =====
         Text {
-            visible: root.rightWing < 6 && !root.tiresShown
+            visible: root.rightWing < 6 && !root.tiresRight
             text: root.rightWing === 0 ? (root.speedunits === 0 ? "0-100 KM/H" : "0-60 MPH")
                 : root.rightWing === 1 ? "FUEL"
                 : root.rightWing === 2 ? (root.speedunits === 0 ? "MAX KM/H" : "MAX MPH")
@@ -1515,7 +1520,7 @@ Item {
         }
         Text {
             id: maxVal
-            visible: root.rightWing < 6 && !root.tiresShown
+            visible: root.rightWing < 6 && !root.tiresRight
             property real shown: root.maxTarget
             Behavior on shown { enabled: root.fxBest; NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }   // count up
             text: root.rightWing === 0 ? (root.accState === 2 ? root.accNow.toFixed(1)
@@ -1543,7 +1548,7 @@ Item {
         // kept. Loaded only when the option is selected.
         Image {
             id: wingLogo
-            visible: root.rightWing === 6 && root.logoTint === 0 && !root.tiresShown
+            visible: root.rightWing === 6 && root.logoTint === 0 && !root.tiresRight
             source: root.rightWing === 6 ? root.wingLogoFile : ""
             // chosen file missing / unreadable: fall back to the default image (deferred
             // one tick, because changing the source from inside this handler would loop)
@@ -1555,7 +1560,7 @@ Item {
             opacity: root.intro
         }
         ShaderEffect {   // tinted copy: the image's alpha filled with one color (core QtQuick, no GraphicalEffects)
-            visible: root.rightWing === 6 && root.logoTint !== 0 && wingLogo.status === Image.Ready && !root.tiresShown
+            visible: root.rightWing === 6 && root.logoTint !== 0 && wingLogo.status === Image.Ready && !root.tiresRight
             width: wingLogo.paintedWidth; height: wingLogo.paintedHeight
             x: wingLogo.x + (wingLogo.width - width) / 2; y: wingLogo.y + (wingLogo.height - height) / 2
             opacity: root.intro
@@ -1572,7 +1577,7 @@ Item {
                 }"
         }
 
-        // ===== TPMS tire view (takes the right wing slot; see TIRE MONITOR) =====
+        // ===== TPMS tire view (takes the left or right wing slot; see TIRE MONITOR / TIRE POSITION) =====
         // Top-down car with four tires; pressure (large) and temperature beside each.
         // Tire fill follows temperature (blue cold / green in range / orange hot; see
         // TIRE COLD / TIRE HOT); last known = dimmed, not heard = grey outline,
@@ -1580,7 +1585,7 @@ Item {
         Item {
             id: tireView
             visible: root.tiresShown
-            x: 472; y: 146; width: 136; height: 86; opacity: root.intro
+            x: root.tireSide === 1 ? 192 : 472; y: 146; width: 136; height: 86; opacity: root.intro
             Rectangle {   // car body
                 x: 56; y: 6; width: 24; height: 62; radius: 9
                 color: "transparent"; border.width: 2; border.color: root.fgDim
@@ -2158,7 +2163,7 @@ Item {
         "hideTachNums", "hideShiftLights", "showModeButtons",
         "coolantHigh", "coolantLow", "tempunits", "fuelHigh", "fuelLow", "fuelDamp",
         "oilTempHigh", "oilTempLow", "oilTempUnits", "oilPressHigh", "oilPressLow", "oilPressUnits",
-        "batteryHigh", "batteryLow", "afrHigh", "afrLow", "afrSource", "tpmsMode", "tirePressUnits", "tireTempUnits", "tireColorMode", "tireTempCold", "tireTempHot",
+        "batteryHigh", "batteryLow", "afrHigh", "afrLow", "afrSource", "tpmsMode", "tireSide", "tirePressUnits", "tireTempUnits", "tireColorMode", "tireTempCold", "tireTempHot",
         "showPeakGauge", "peakGaugePosition", "peakShowRpm", "peakShowSpeed", "peakShowAfr",
         "peakShowOilTemp", "peakShowOilPress", "peakShowCoolant",
         "fxSeq", "fxEdge", "fxRoll", "fxBloom", "fxLimiter", "fxLaunch", "launchRpm",
@@ -2203,7 +2208,7 @@ Item {
     function sanitizeCfg() {       // keep hand-edited values inside what the dash can show
         root.fuelDamp = clamp(root.fuelDamp, 0, 20); root.distunits = clamp(root.distunits, 0, 2);
         root.theme = clamp(root.theme, 0, 3); root.rightWing = clamp(root.rightWing, 0, 7);
-        root.tpmsMode = clamp(root.tpmsMode, 0, 2); root.tirePressUnits = clamp(root.tirePressUnits, 0, 2); root.tireTempUnits = clamp(root.tireTempUnits, 0, 1); root.tireColorMode = clamp(root.tireColorMode, 0, 1);
+        root.tpmsMode = clamp(root.tpmsMode, 0, 2); root.tireSide = clamp(root.tireSide, 0, 1); root.tirePressUnits = clamp(root.tirePressUnits, 0, 2); root.tireTempUnits = clamp(root.tireTempUnits, 0, 1); root.tireColorMode = clamp(root.tireColorMode, 0, 1);
         root.tireTempCold = clamp(root.tireTempCold, -20, 150); root.tireTempHot = clamp(root.tireTempHot, root.tireTempCold, 200);
         root.logoTint = clamp(root.logoTint, 0, 2); root.barColors = clamp(root.barColors, 0, 2);
         root.bgRed = clamp(root.bgRed, 0, 255); root.bgGreen = clamp(root.bgGreen, 0, 255); root.bgBlue = clamp(root.bgBlue, 0, 255);
@@ -2320,7 +2325,8 @@ Item {
             { k: "bhi",    label: "Battery high" },   { k: "blo",    label: "Battery low" },
             { k: "asrc",   label: "AFR source" },     { k: "ahi",    label: "AFR high" },
             { k: "alo",    label: "AFR low" },
-            { k: "tpm",    label: "Tire monitor" },   { k: "tpu",    label: "Tire press unit" },
+            { k: "tpm",    label: "Tire monitor" },   { k: "tps",    label: "Tire position" },
+            { k: "tpu",    label: "Tire press unit" },
             { k: "ttu",    label: "Tire temp unit" }, { k: "tcm",    label: "Tire colors" },
             { k: "tclo",   label: "Tire cold below" },
             { k: "tchi",   label: "Tire hot above" } ] },
@@ -2352,7 +2358,7 @@ Item {
                                 || (barColors !== 1 && zoneItemKeys.indexOf(k) !== -1)
                                 || (!fxLaunch && k === "lrpm")
                                 || (rightWing !== 6 && (k === "ltint" || k === "lfile"))
-                                || (tpmsMode === 0 && (k === "tpu" || k === "ttu" || k === "tcm" || k === "tclo" || k === "tchi"))
+                                || (tpmsMode === 0 && (k === "tps" || k === "tpu" || k === "ttu" || k === "tcm" || k === "tclo" || k === "tchi"))
                                 || (tireColorMode === 0 && (k === "tclo" || k === "tchi"))
                                 || (!sunset && k === "nfont"); }
     function isFx(k) { return k.indexOf("fx") === 0; }
@@ -2373,7 +2379,7 @@ Item {
         fxShutdown: "When the engine stops, the gauges slide out and back in."
     })
     // toggles + exit aren't hold-to-ramp; everything else is.
-    readonly property var noRamp: ["tpm", "tpu", "ttu", "tcm", "gswap", "lfile", "mgrid", "nfont", "ltint", "theme", "bcol", "rwing", "speed", "dist", "cun", "otun", "opun", "asrc", "swap", "pkon", "pkpos", "pkrpm", "pkspd", "pkafr", "pkotm", "pkopr", "pkcol", "pkrst", "htn", "hsl", "mbtn", "exit"]
+    readonly property var noRamp: ["tpm", "tps", "tpu", "ttu", "tcm", "gswap", "lfile", "mgrid", "nfont", "ltint", "theme", "bcol", "rwing", "speed", "dist", "cun", "otun", "opun", "asrc", "swap", "pkon", "pkpos", "pkrpm", "pkspd", "pkafr", "pkotm", "pkopr", "pkcol", "pkrst", "htn", "hsl", "mbtn", "exit"]
     function isRampable(k) { return noRamp.indexOf(k) === -1 && !isFx(k); }
     function helpText(k) {
         if (isFx(k)) return fxHelp[k];
@@ -2388,7 +2394,7 @@ Item {
                              + (logoLister.status === Loader.Error ? " (This unit cannot list files, so only DEFAULT is offered.)" : "");
         case "ltint": return "Recolor the logo: OFF = as supplied, THEME = text color (white on DARK, black on LIGHT), ACCENT = accent color. For single-color logos.";
         case "lrpm": return "Center of the launch target band (\u00B1300 rpm).";
-        case "rwing": return "Readout right of the gear: 0-100 km/h (0-60 mph) timer, fuel %, max speed, max RPM, session timer, peak g, a logo image (assets/wing_logo.png), or off.";
+        case "rwing": return ((root.tpmsLive && root.tpmsMode === 1 && root.tireSide === 0) ? "The tire view is using this slot (Tire position = RIGHT WING); press Up / Down to move the tires to the LEFT WING and get this readout back. " : "") + "Readout right of the gear: 0-100 km/h (0-60 mph) timer, fuel %, max speed, max RPM, session timer, peak g, a logo image (assets/wing_logo.png), or off.";
         case "shift": return "RPM where the redline / shift lights begin.";
         case "limit": return "Full-scale RPM at the top of the tach sweep.";
         case "rdamp": return "Needle smoothing (1 = sharp \u2192 10 = smooth).";
@@ -2416,7 +2422,8 @@ Item {
         case "ahi": return "AFR warning above this (lean).";
         case "alo": return "AFR warning below this (rich).";
         case "asrc": return "AFR readout: AFR, Lambda, or OFF.";
-        case "tpm":  return "Tire pressure / temperature (needs IC7 firmware 6.03+ with TPMS set up on the unit). ON: the tire view replaces the right wing readout. ALERT ONLY: it appears only while there is a tire warning. " + (root.tpmsApi ? (root.tpmsLive ? "TPMS detected." : "TPMS source is OFF on the unit.") : "This firmware has no TPMS: nothing changes on the dash.");
+        case "tpm":  return "Tire pressure / temperature (needs IC7 firmware 6.03+ with TPMS set up on the unit). ON: the tire view takes the wing chosen in Tire position. ALERT ONLY: it appears only while there is a tire warning. " + (root.tpmsApi ? (root.tpmsLive ? "TPMS detected." : "TPMS source is OFF on the unit.") : "This firmware has no TPMS: nothing changes on the dash.");
+        case "tps":  return "Where the TPMS tire view goes. LEFT WING: replaces the small RPM / speed readout left of the gear (the Right wing choice in Layout stays as set). RIGHT WING: replaces the Right wing readout.";
         case "tpu":  return "Tire pressure in PSI or BAR. AUTO follows the unit's own TPMS units setting.";
         case "ttu":  return "Tire temperature in \u00B0C or \u00B0F.";
         case "tcm":  return "Tire icon color. ACCENT: the accent R/G/B from Display. TEMP: blue when cold, green in range, orange when hot (set the two temperatures below).";
@@ -2451,7 +2458,11 @@ Item {
         }
         switch (k) {
         case "lrpm":   root.launchRpm    = clamp(root.launchRpm + dir * 100, 2300, root.rpmmax - 300); break;
-        case "rwing":  root.rightWing    = ((root.rightWing + dir) % 8 + 8) % 8; break;
+        case "rwing":  // tire view sitting on the right wing: the first press hands the slot back
+                       // (tires move to the left wing) instead of changing a readout nobody can see
+                       if (root.tpmsLive && root.tpmsMode === 1 && root.tireSide === 0) root.tireSide = 1;
+                       else root.rightWing = ((root.rightWing + dir) % 8 + 8) % 8;
+                       break;
         case "theme":  root.theme        = ((root.theme + dir) % 4 + 4) % 4; break;
         case "nfont":  root.neonFont     = !root.neonFont; break;
         case "mgrid":  root.menuGrid     = !root.menuGrid; break;
@@ -2502,6 +2513,7 @@ Item {
         case "alo":    root.afrLow       = clamp(root.afrLow  + dir * (root.afrSource === 0 ? 0.1/14.7 : 0.01), 0.5, 1.5); break;
         case "asrc":   root.afrSource    = ((root.afrSource + dir) % 3 + 3) % 3; break;
         case "tpm":    root.tpmsMode       = ((root.tpmsMode + dir) % 3 + 3) % 3; break;
+        case "tps":    root.tireSide       = root.tireSide === 0 ? 1 : 0; break;
         case "tpu":    root.tirePressUnits = ((root.tirePressUnits + dir) % 3 + 3) % 3; break;
         case "ttu":    root.tireTempUnits  = root.tireTempUnits === 0 ? 1 : 0; break;
         case "tcm":    root.tireColorMode  = root.tireColorMode === 0 ? 1 : 0; break;
@@ -2533,7 +2545,8 @@ Item {
         case "bgr":    return String(root.bgRed);
         case "bgg":    return String(root.bgGreen);
         case "bgb":    return String(root.bgBlue);
-        case "rwing":  return (root.rightWing === 0 && root.speedunits === 0) ? "0-100 TIMER" : root.rightWingNames[root.rightWing];
+        case "rwing":  return (root.tpmsLive && root.tpmsMode === 1 && root.tireSide === 0) ? "TIRES (TPMS)"
+                            : (root.rightWing === 0 && root.speedunits === 0) ? "0-100 TIMER" : root.rightWingNames[root.rightWing];
         case "shift":  return String(root.rpmredline);
         case "limit":  return String(root.rpmmax);
         case "rdamp":  return String(root.rpmDamp);
@@ -2573,6 +2586,7 @@ Item {
         case "alo":    return root.afrSource === 0 ? (root.afrLow  * 14.7).toFixed(1) : root.afrLow.toFixed(2)  + "\u03BB";
         case "asrc":   return root.afrSource === 0 ? "AFR" : root.afrSource === 1 ? "LAMBDA" : "OFF";
         case "tpm":    return root.tpmsMode === 0 ? "OFF" : root.tpmsMode === 1 ? "ON" : "ALERT ONLY";
+        case "tps":    return root.tireSide === 0 ? "RIGHT WING" : "LEFT WING";
         case "tpu":    return root.tirePressUnits === 0 ? "PSI" : root.tirePressUnits === 1 ? "BAR" : "AUTO";
         case "ttu":    return root.tireTempUnits === 0 ? "\u00B0C" : "\u00B0F";
         case "tcm":    return root.tireColorMode === 0 ? "ACCENT" : "TEMP";
@@ -2646,7 +2660,8 @@ Item {
         case "swap":                              return [190, 134, 316, 216];      // both readouts it swaps
         case "dist":                              return showModeButtons ? [636, 446, 156, 32] : [636, 412, 156, 34];
         case "rwing": case "lfile": case "ltint": case "fxBest": return rw;
-        case "tpm": case "tpu": case "ttu": case "tcm": case "tclo": case "tchi": return rw;
+        case "tpm": case "tps": case "tpu": case "ttu": case "tcm": case "tclo": case "tchi":
+                                                  return tireSide === 1 ? [rw[0] - 280, rw[1], rw[2], rw[3]] : rw;
         case "mbtn":                              return [630, 409, 162, 42];
         case "chi": case "clo": case "cun":       return cool;
         case "fhi": case "flo": case "fdmp":      return [582, 370, 208, 36];
